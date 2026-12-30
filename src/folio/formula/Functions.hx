@@ -133,7 +133,8 @@ class Functions {
 
 	/**
 		Date$(date, format): `%d` day, `%m` month number, `%M` month name, `%y` and `%Y`
-		four-digit year. A date that does not read as one is today.
+		four-digit year, `%x` the short date, which List & Label writes as Windows is set to
+		and folio as the United States do, 3/5/2026. A date that does not read as one is today.
 	**/
 	public static function date(text:String, format:String):String {
 		var d = Date.now();
@@ -151,6 +152,7 @@ class Functions {
 					case "m": Std.string(d.getMonth() + 1);
 					case "M": MONTHS[d.getMonth()];
 					case "y" | "Y": Std.string(d.getFullYear());
+					case "x": '${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}';
 					default: "%" + f;
 				});
 				i += 2;

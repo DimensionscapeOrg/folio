@@ -22,6 +22,14 @@ class TestFunctions extends utest.Test {
 		Assert.equals("10.00", Functions.fixed(9.999, 2));
 	}
 
+	/** As List & Label writes the fifth of March on a Windows of the United States. **/
+	function testADateInTheFormatsLayoutsUse() {
+		Assert.equals("3/5/2026", Functions.date("2026-03-05 10:11:12", "%x"));
+		Assert.equals("12/29/2026", Functions.date("2026-12-29", "%x"));
+		Assert.equals("5 March 2026", Functions.date("2026-03-05", "%d %M %y"));
+		Assert.equals("at 5 3 2026", Functions.date("2026-03-05", "at %d %m %y"));
+	}
+
 	function testColoursAreColorrefs() {
 		Assert.equals(0xE16941, Colors.named("RoyalBlue"));
 		Assert.equals(0x4169E1, Colors.toRgb(Colors.named("royalblue")));
