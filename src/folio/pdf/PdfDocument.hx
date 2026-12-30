@@ -1,5 +1,6 @@
 package folio.pdf;
 
+import folio.font.StandIn;
 import folio.font.TrueType;
 import folio.image.Picture;
 import haxe.io.Bytes;
@@ -42,13 +43,16 @@ class PdfDocument {
 	}
 
 	@:allow(folio.pdf.PdfPage)
-	function fontFor(font:TrueType):EmbeddedFont {
+	function fontFor(wanted:TrueType):EmbeddedFont {
+		final standIn = Std.downcast(wanted, StandIn);
+		final other = standIn != null && standIn.knows() ? standIn : null;
 		for (f in fonts) {
-			if (f.font == font) {
+			// A font that stands in for two others is one file with two sets of widths.
+			if (f.font == wanted.source && (other == null ? f.other == null : f.other != null && other.same(f.other))) {
 				return f;
 			}
 		}
-		final f = new EmbeddedFont(font, 'F${fonts.length + 1}');
+		final f = new EmbeddedFont(wanted.source, other, 'F${fonts.length + 1}');
 		fonts.push(f);
 		return f;
 	}
@@ -132,11 +136,15 @@ class PdfImage {
 /** A font as the document embeds it, with the glyphs its pages used. **/
 private class EmbeddedFont {
 	public final font:TrueType;
+
+	/** The missing font whose widths it has, if it stands in for one. **/
+	public final other:Null<StandIn>;
 	public final name:String;
 	public final used = new Map<Int, Int>();
 
-	public function new(font:TrueType, name:String) {
+	public function new(font:TrueType, other:Null<StandIn>, name:String) {
 		this.font = font;
+		this.other = other;
 		this.name = name;
 	}
 
@@ -153,9 +161,48 @@ private class EmbeddedFont {
 		return b.toString();
 	}
 
+	/**
+		The operators that draw a text where the text matrix is. A font that stands in for
+		another draws each letter in the room the other's would take.
+	**/
+	public function show(wanted:TrueType, text:String):String {
+		final other = Std.downcast(wanted, StandIn);
+		if (other == null || other.plain()) {
+			return '<${encode(text)}> Tj';
+		}
+		final b = new StringBuf();
+		var stretch = 1.0;
+		var pen = 0.0;
+		b.add("[");
+		for (g in other.placed(text)) {
+			if (Math.abs(g.stretch - stretch) >= 0.001) {
+				stretch = g.stretch;
+				b.add('] TJ ${PdfDocument.num(stretch * 100)} Tz [');
+			}
+			// TJ takes its numbers off, in thousandths of the size.
+			final back = (pen - g.x) * 1000 / stretch;
+			if (Math.abs(back) >= 0.05) {
+				b.add(PdfDocument.num(back));
+			}
+			final glyph = font.glyph(g.codePoint);
+			b.add('<${encode(String.fromCharCode(g.codePoint))}>');
+			pen = g.x + told(glyph) / 1000 * stretch;
+		}
+		b.add("] TJ");
+		if (stretch != 1.0) {
+			b.add(" 100 Tz");
+		}
+		return StringTools.replace(b.toString(), "[] TJ ", "");
+	}
+
+	/** A used glyph's advance as the document says it, in thousandths of the size. **/
+	function told(glyph:Int):Int {
+		return Math.round(other == null ? font.advance(glyph) * (1000 / font.unitsPerEm) : other.told(used.get(glyph)) * 1000);
+	}
+
 	public function write(w:Writer):Int {
 		final scale = 1000 / font.unitsPerEm;
-		final file = w.stream('/Length1 ${font.bytes.length}', font.bytes, true);
+		final file = w.fontFile(font);
 		final base = StringTools.replace(font.postScriptName == "" ? font.family : font.postScriptName, " ", "");
 		final flags = 32 | (font.italic ? 64 : 0);
 		final bbox = [for (v in font.bbox) Math.round(v * scale)].join(" ");
@@ -165,7 +212,7 @@ private class EmbeddedFont {
 			+ ' /StemV ${font.bold ? 120 : 80} /FontFile2 $file 0 R >>');
 		final glyphs = [for (g in used.keys()) g];
 		glyphs.sort(Reflect.compare);
-		final widths = [for (g in glyphs) '$g [${Math.round(font.advance(g) * scale)}]'].join(" ");
+		final widths = [for (g in glyphs) '$g [${told(g)}]'].join(" ");
 		final cid = w.add('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /$base'
 			+ ' /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >>'
 			+ ' /FontDescriptor $descriptor 0 R /W [$widths] /CIDToGIDMap /Identity >>');
@@ -208,6 +255,7 @@ private class Writer {
 	final out = new BytesBuffer();
 	final offsets:Array<Int> = [0];
 	final pending = new Map<Int, String>();
+	final files:Array<{font:TrueType, id:Int}> = [];
 
 	public function new() {
 		raw("%PDF-1.7\n%âãÏÓ\n");
@@ -237,6 +285,18 @@ private class Writer {
 		raw('$id 0 obj\n<< $dict /Length ${body.length}${compress ? " /Filter /FlateDecode" : ""} >>\nstream\n');
 		out.add(body);
 		raw("\nendstream\nendobj\n");
+		return id;
+	}
+
+	/** The stream a font's file is in, written once however many fonts of the document are drawn from it. **/
+	public function fontFile(font:TrueType):Int {
+		for (f in files) {
+			if (f.font == font) {
+				return f.id;
+			}
+		}
+		final id = stream('/Length1 ${font.bytes.length}', font.bytes, true);
+		files.push({font: font, id: id});
 		return id;
 	}
 

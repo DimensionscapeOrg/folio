@@ -1,6 +1,7 @@
 package folio.layout;
 
 import folio.font.FontLibrary;
+import folio.font.StandIn;
 import folio.font.TrueType;
 import folio.formula.Colors;
 import folio.formula.Formula;
@@ -430,14 +431,49 @@ class Renderer {
 	**/
 	function drawText(page:PdfPage, project:Project, o:TextObject, scope:RenderScope) {
 		final r = rectOf(project, o.common, scope);
+		var set = setText(project, o, scope, r, 1, 1);
+		if (set.cut && set.standIn != "") {
+			// The layout was made for another font's letters, so a line that finds no room is
+			// this font's doing: the text is set narrower, then smaller, until all of it is there.
+			for (s in SQUEEZES) {
+				set = setText(project, o, scope, r, s.width, s.size);
+				if (!set.cut) {
+					break;
+				}
+			}
+			// Nobody misses a line of blanks.
+			final words = [for (l in set.lines) if (StringTools.trim(l.text) != "") l.text];
+			if (words.length > 0) {
+				squeezed.push('page ${scope.page}, "${words[0]}", in a font for ${set.standIn}');
+			}
+		}
+		for (l in set.lines) {
+			drawString(page, l.font, l.x, l.baseline, l.text);
+		}
+		final bottom = Units.pt(r.top + r.height);
+		drawFrame(page, drawnSides(o.frame, scope), Units.pt(r.left), Units.pt(r.top), Units.pt(r.left + r.width),
+			set.printed < 0 ? bottom : Math.min(set.printed, bottom));
+	}
+
+	/** Texts that fit their object only narrower or smaller, because their font is not the layout's. **/
+	public final squeezed:Array<String> = [];
+
+	/** How a text that does not fit in a stand-in font is tried, in this order; past the last its lines run on below. **/
+	static final SQUEEZES = [
+		{width: 0.96, size: 1.0}, {width: 0.92, size: 1.0}, {width: 0.88, size: 1.0}, {width: 0.88, size: 0.94}, {width: 0.88, size: 0.88},
+		{width: 0.88, size: 0.82}, {width: 0.88, size: 0.76}, {width: 0.88, size: 0.7}, {width: 0.85, size: 0.62}, {width: 0.85, size: 0.54}
+	];
+
+	/** A text object's lines and where they go, with the letters of a stand-in font at a part of their width and size. **/
+	function setText(project:Project, o:TextObject, scope:RenderScope, r:Rect, width:Float, size:Float):SetText {
 		final left = Units.pt(r.left);
 		final right = Units.pt(r.left + r.width);
 		final bottom = Units.pt(r.top + r.height);
+		final last = SQUEEZES[SQUEEZES.length - 1];
+		final all = width == last.width && size == last.size;
+		final lines:Array<SetLine> = [];
 		var printed = -1.0;
-		final sides = drawnSides(o.frame, scope);
-		function frame() {
-			drawFrame(page, sides, left, Units.pt(r.top), right, printed < 0 ? bottom : Math.min(printed, bottom));
-		}
+		var standIn = "";
 		var y = Units.pt(r.top);
 		for (p in o.paragraphs) {
 			if (!truth(p.condition, scope)) {
@@ -448,22 +484,28 @@ class Renderer {
 			if (text == "") {
 				continue;
 			}
-			final font = resolve([p.font, project.defaultFont], scope);
+			var font = resolve([p.font, project.defaultFont], scope);
+			final other = Std.downcast(font.font, StandIn);
+			if (other != null) {
+				standIn = other.wanted;
+				if (width != 1 || size != 1) {
+					font = {font: width == 1 ? other : other.narrowed(width), size: font.size * size, color: font.color, underline: font.underline};
+				}
+			}
 			for (line in wrap(text, font, right - left, p.wrap)) {
 				final pitch = Metrics.pitch(font.size);
 				final ascent = Metrics.textAscent(font.size) - (p.align == 0 ? 0 : Metrics.ALIGNED_RAISE);
 				// A line whose baseline would fall below the object's foot is not printed,
 				// unless it is the first: a label's 18 pt name in a 20 pt box still is.
-				if (printed >= 0 && y + Metrics.textAscent(font.size) > bottom) {
-					frame();
-					return;
+				if (!all && printed >= 0 && y + Metrics.textAscent(font.size) > bottom) {
+					return {lines: lines, printed: printed, cut: true, standIn: standIn};
 				}
-				drawString(page, font, alignX(p.align, left, right, font, line), y + ascent, line);
+				lines.push({font: font, text: line, x: alignX(p.align, left, right, font, line), baseline: y + ascent});
 				printed = y + Metrics.textAscent(font.size) + Math.abs(font.font.descent) / font.font.unitsPerEm * font.size;
 				y += pitch;
 			}
 		}
-		frame();
+		return {lines: lines, printed: printed, cut: false, standIn: standIn};
 	}
 
 	/**
@@ -804,6 +846,22 @@ typedef ResolvedFont = {
 	final size:Float;
 	final color:Int;
 	final underline:Bool;
+}
+
+/** A text object's lines, how far down they reach (below 0 for none), and whether one found no room. **/
+typedef SetText = {
+	final lines:Array<SetLine>;
+	final printed:Float;
+	final cut:Bool;
+	/** The family a font of these stands in for, or nothing. **/
+	final standIn:String;
+}
+
+typedef SetLine = {
+	final font:ResolvedFont;
+	final text:String;
+	final x:Float;
+	final baseline:Float;
 }
 
 typedef MeasuredCell = {

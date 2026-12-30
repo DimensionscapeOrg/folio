@@ -17,7 +17,8 @@ class PdfOutput {
 	static var fonts:FontLibrary;
 
 	public static function convert(storage:String):Bytes {
-		if (fonts == null) {
+		// A font that was missing is looked for again: somebody may have installed it since.
+		if (fonts == null || fonts.missing.length > 0) {
 			fonts = new FontLibrary();
 		}
 		final doc = new PdfDocument();
@@ -30,6 +31,10 @@ class PdfOutput {
 				variables: named(r.variables),
 				tables: [for (t in (r.tables : Array<Dynamic>)) {id: t.id, rows: [for (row in (t.rows : Array<Dynamic>)) named(row)]}]
 			});
+			for (text in renderer.squeezed) {
+				Trace.tell('${r.layout}, $text: set narrower or smaller to fit');
+			}
+			renderer.squeezed.resize(0);
 			Trace.log("drawn:", '${r.layout} as ${doc.pages.length} page(s) so far', 0);
 		}
 		if (fonts.missing.length > 0) {

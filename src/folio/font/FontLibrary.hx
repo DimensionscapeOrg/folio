@@ -7,14 +7,21 @@ import sys.FileSystem;
 
 	A layout names a font the way a font picker does ("Trebuchet MS", bold). Each font
 	file says which family and style it is, so the library reads every file's names once
-	and answers from that. A family that is not installed falls back to one that is, so a
-	report always prints; `missing` lists the families that fell back.
+	and answers from that. A family that is not installed falls back to one that is, as a
+	`StandIn` that takes the room the missing one would, so a report always prints; `missing`
+	lists the families that fell back.
 **/
 class FontLibrary {
 	public final missing:Array<String> = [];
 
 	final faces:Array<Face> = [];
 	final loaded = new Map<String, TrueType>();
+	final standIns = new Map<String, StandIn>();
+
+	/** What stands in for a family that is not installed, the first of these that is. **/
+	static final FALLBACKS = [
+		"arial", "liberation sans", "arimo", "dejavu sans", "helvetica", "freesans", "noto sans", "open sans", "ubuntu", "cantarell", "roboto"
+	];
 
 	public function new(?dirs:Array<String>) {
 		for (dir in (dirs == null ? systemDirs() : dirs)) {
@@ -54,23 +61,43 @@ class FontLibrary {
 			if (missing.indexOf(family) < 0) {
 				missing.push(family);
 			}
-			for (fallback in ["arial", "liberation sans", "dejavu sans", "helvetica"]) {
+			return standIn(family, bold, italic);
+		}
+		return load(match);
+	}
+
+	function load(face:Face):TrueType {
+		var font = loaded.get(face.path);
+		if (font == null) {
+			font = TrueType.load(face.path);
+			loaded.set(face.path, font);
+		}
+		return font;
+	}
+
+	function standIn(family:String, bold:Bool, italic:Bool):TrueType {
+		final key = '$family/$bold/$italic';
+		var font = standIns.get(key);
+		if (font == null) {
+			var match:Null<Face> = null;
+			for (fallback in FALLBACKS) {
 				match = pick(f -> f.family == fallback, bold, italic);
-				if (match != null) {
+				if (match != null && load(match).writes()) {
 					break;
 				}
+				match = null;
 			}
-		}
-		if (match == null && faces.length > 0) {
-			match = faces[0];
-		}
-		if (match == null) {
-			throw new haxe.Exception('no fonts found for "$family"');
-		}
-		var font = loaded.get(match.path);
-		if (font == null) {
-			font = TrueType.load(match.path);
-			loaded.set(match.path, font);
+			if (match == null) {
+				// None of them: any font with letters in it, one for symbols alone being no help.
+				final any = Lambda.find(faces, f -> load(f).writes());
+				if (any == null) {
+					throw new haxe.Exception('no fonts found for "$family"');
+				}
+				final styled = pick(f -> f.family == any.family, bold, italic);
+				match = styled != null && load(styled).writes() ? styled : any;
+			}
+			font = new StandIn(load(match), family, bold, italic);
+			standIns.set(key, font);
 		}
 		return font;
 	}

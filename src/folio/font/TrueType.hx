@@ -28,6 +28,9 @@ class TrueType {
 	public var bbox(default, null):Array<Int> = [0, 0, 0, 0];
 	public var embeddable(default, null) = true;
 
+	/** The font a document embeds to draw this one: itself, but for a `StandIn`. **/
+	public var source(get, never):TrueType;
+
 	final tables = new Map<String, {offset:Int, length:Int}>();
 	var advances:Array<Int> = [];
 	final glyphOf = new Map<Int, Int>();
@@ -45,6 +48,10 @@ class TrueType {
 		readPost();
 		readName();
 		readCmap();
+	}
+
+	function get_source():TrueType {
+		return this;
 	}
 
 	public static function load(path:String):TrueType {
@@ -67,6 +74,25 @@ class TrueType {
 			return 0;
 		}
 		return glyph < advances.length ? advances[glyph] : advances[advances.length - 1];
+	}
+
+	/** How far a glyph's outline reaches to either side, in font units from its start; null for one with no outline. **/
+	public function bounds(glyph:Int):Null<{left:Int, right:Int}> {
+		final glyf = table("glyf");
+		final loca = table("loca");
+		final head = table("head");
+		if (glyf == null || loca == null || head == null) {
+			return null;
+		}
+		final longOffsets = s16(head + 50) == 1;
+		final start = longOffsets ? u32(loca + glyph * 4) : u16(loca + glyph * 2) * 2;
+		final end = longOffsets ? u32(loca + glyph * 4 + 4) : u16(loca + glyph * 2 + 2) * 2;
+		return end > start ? {left: s16(glyf + start + 2), right: s16(glyf + start + 6)} : null;
+	}
+
+	/** Whether the letters of a report are in it, as outlines a document can embed. **/
+	public function writes():Bool {
+		return table("glyf") != null && hasGlyph("A".code) && hasGlyph("z".code) && hasGlyph("0".code);
 	}
 
 	/**

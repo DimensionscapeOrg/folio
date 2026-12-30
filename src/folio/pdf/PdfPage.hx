@@ -39,7 +39,7 @@ class PdfPage {
 			return;
 		}
 		final f = doc.fontFor(font);
-		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf ${n(x)} ${n(height - baseline)} Td <${f.encode(s)}> Tj ET\n');
+		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf ${n(x)} ${n(height - baseline)} Td ${f.show(font, s)} ET\n');
 	}
 
 	/** Text turned a quarter left, read from the bottom up; `x` is the baseline. **/
@@ -48,7 +48,7 @@ class PdfPage {
 			return;
 		}
 		final f = doc.fontFor(font);
-		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf 0 1 -1 0 ${n(x)} ${n(height - start)} Tm <${f.encode(s)}> Tj ET\n');
+		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf 0 1 -1 0 ${n(x)} ${n(height - start)} Tm ${f.show(font, s)} ET\n');
 	}
 
 	public function fillRect(x:Float, y:Float, w:Float, h:Float, color:Int) {

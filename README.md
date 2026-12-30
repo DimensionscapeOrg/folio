@@ -78,10 +78,22 @@ same fonts.
 
 folio draws text in the fonts a layout names and embeds them. It looks for them first in
 the folders `FOLIO_FONTS` lists (separated by `;` on Windows and `:` elsewhere), then in
-the system's font folders. A family it cannot find is drawn in Arial, Liberation Sans,
-DejaVu Sans or Helvetica, the first it has, and text then sits where that font's widths
-put it. Liberation Sans has Arial's widths, so Arial text is unmoved by it; no free font
-has Trebuchet MS's. Two of the unit tests measure Trebuchet MS itself, so they need it
+the system's font folders, again before each report while one was missing, so a font that
+is installed while the program runs is used from the next report on.
+
+A family it cannot find is drawn in a stand-in: Arial, Liberation Sans, Arimo, DejaVu Sans,
+Helvetica, FreeSans, Noto Sans, Open Sans, Ubuntu, Cantarell or Roboto, the first it has, or else any
+font that has the letters. For Trebuchet MS and Arial folio knows how wide every letter of
+the missing font is (`folio.font.Widths`: numbers, none of the font's outlines), and gives
+each letter of the stand-in that room, so lines break where they would and end where they
+would. A family it does not know keeps the stand-in's own widths.
+
+A text object drops the lines it has no room for, as List & Label does. In a stand-in it
+drops none: its letters are made narrower, and then smaller, until all of them fit, and
+folio writes one line about each such text to the standard error stream, beginning `folio: `,
+with the layout, the page and the text. In the font the layout names nothing is changed.
+
+Two of the unit tests measure Trebuchet MS itself, so they need it
 installed or listed in `FOLIO_FONTS`.
 
 A 32-bit build reads font folders through 32-bit file calls, which fail on a file system
