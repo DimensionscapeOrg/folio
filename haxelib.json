@@ -4,9 +4,9 @@
   "license": "MIT",
   "tags": ["report", "pdf", "layout", "list-and-label", "cpp"],
   "description": "Open source report layout for Haxe, compatible with combit's List & Label: reads List & Label project files and formulas, answers List & Label's calls so a program written against it can use folio as an alternative, and lays the reports out as PDF.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "classPath": "src",
-  "releasenote": "Builds as a 32- or 64-bit Linux shared library exporting the same List & Label functions as the Windows DLL, takes fonts from the folders FOLIO_FONTS lists, and describes folio as an open source alternative compatible with combit's List & Label.",
+  "releasenote": "Texts, rows and charts are laid out as List & Label lays them out, measured: letters in whole printer dots, line heights from the font, justified and fitted texts, and rows or headers taller than a page broken between their lines. Of two tables of one name the one whose condition holds is drawn, where 0.2.0 drew the first. A field's number beside one of the formula's own is added. Where Trebuchet MS or Arial is not installed, each letter of the stand-in takes the room the missing font's would, so lines break where they did; a text object in a stand-in is set smaller rather than losing a line, and says so on the standard error stream. A font installed while the program runs is used from the next report on, and more fonts can stand in. Date$ knows %x, the short date.",
   "contributors": ["Dimensionscape"],
   "dependencies": {}
 }
