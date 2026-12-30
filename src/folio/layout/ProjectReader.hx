@@ -54,8 +54,12 @@ class ProjectReader {
 						condition: orTrue(line.get("Condition")),
 						font: font(line.child("Font")),
 						align: int(line.get("Align"), 0),
-						wrap: line.get("LineWrap") != "0",
-						spaceOptimization: line.get("SpaceOptimization") == "True"
+						fit: int(line.get("LineWrap"), 1),
+						forceWrap: line.get("ForceWrap") == "True",
+						spaceOptimization: line.get("SpaceOptimization") == "True",
+						justified: line.get("Adjusted") == "True",
+						lineSpacing: num(line.get("Spacing.Line"), 0),
+						paragraphSpacing: num(line.get("Spacing.Paragraph"), 0)
 					});
 				}
 				final frame:Array<FrameSide> = [];
@@ -155,6 +159,7 @@ class ProjectReader {
 					condition: options == null ? "True" : orTrue(options.get("LCondition")),
 					font: options == null ? {} : font(options.child("LFont")),
 					cells: columns == null ? [] : [for (c in columns.childrenNamed("Column")) cell(c, t.child("DefaultFrame"))],
+					indent: reserved != null && StringTools.startsWith(Std.string(reserved.get("Left")), "#") ? formula(reserved.get("Left").substr(1)) : "",
 					reserved: {left: space("Left"), top: space("Top"), right: space("Right"), bottom: space("Bottom")}
 				});
 			}
@@ -165,7 +170,7 @@ class ProjectReader {
 			kind: t.get("TableType"),
 			condition: orTrue(t.get("Condition")),
 			distanceTop: num(t.get("DistanceTop"), 0),
-			wrapBefore: t.get("WrapBefore") == "True",
+			wrapBefore: orFalse(t.get("WrapBefore")),
 			header: lines("Header"),
 			body: lines("Body"),
 			footer: lines("Footer"),
@@ -323,8 +328,10 @@ class ProjectReader {
 			width: num(c.get("Width"), 0),
 			widthFormula: c.get("Width") != null && StringTools.startsWith(c.get("Width"), "#") ? formula(c.get("Width").substr(1)) : "",
 			align: int(c.get("Align"), 0),
+			alignFormula: c.get("Align") != null && Math.isNaN(Std.parseFloat(c.get("Align"))) ? formula(c.get("Align")) : "",
 			valign: int(c.get("VAlign"), 0),
-			wrap: c.get("LineWrap") != "0",
+			fit: int(c.get("LineWrap"), 1),
+			forceWrap: c.get("ForceWrap") == "True",
 			font: font(c.child("Font")),
 			padding: {left: pad("Left"), top: pad("Top"), right: pad("Right"), bottom: pad("Bottom")},
 			fill: orFalse(c.get("bFill")),

@@ -37,7 +37,8 @@ class Evaluator {
 	}
 
 	static function binary(op:String, a:Value, b:Value):Value {
-		final numeric = a.match(VNumber(_)) && b.match(VNumber(_));
+		// A field's number arrives as text; beside a number of the formula's own it is one again.
+		final numeric = a.match(VNumber(_)) && b.reads() || b.match(VNumber(_)) && a.reads();
 		switch op {
 			case "==" | "!=" | "<" | ">" | "<=" | ">=":
 				final c = numeric ? Reflect.compare(a.number(), b.number()) : Reflect.compare(a.text(), b.text());

@@ -71,7 +71,7 @@ class PdfDocument {
 
 		final pageRefs = [];
 		for (p in pages) {
-			final content = w.stream("", Bytes.ofString(p.content.toString()), true);
+			final content = w.stream("", Bytes.ofString(p.drawing()), true);
 			final images = [for (i in 0...p.images.length) '/Im${i + 1} ${p.images[i].write(w)} 0 R'].join(" ");
 			final shadings = [for (i in 0...p.shadings.length) '/Sh${i + 1} ${w.add(p.shadings[i])} 0 R'].join(" ");
 			final page = w.add('<< /Type /Page /Parent $pageTree 0 R /MediaBox [0 0 ${num(p.width)} ${num(p.height)}]'
@@ -163,18 +163,22 @@ private class EmbeddedFont {
 
 	/**
 		The operators that draw a text where the text matrix is. A font that stands in for
-		another draws each letter in the room the other's would take.
+		another draws each letter in the room the other's would take. `part` below 1 is the
+		part of its width the text has, its letters closer together or each of them `narrow`.
 	**/
-	public function show(wanted:TrueType, text:String):String {
-		final other = Std.downcast(wanted, StandIn);
+	public function show(wanted:TrueType, text:String, size:Float, part = 1.0, narrow = false):String {
+		var other = Std.downcast(wanted, StandIn);
+		if (part < 1 && other != null) {
+			other = other.narrowed(part);
+		}
 		if (other == null || other.plain()) {
-			return '<${encode(text)}> Tj';
+			return set(text, size, part, narrow);
 		}
 		final b = new StringBuf();
 		var stretch = 1.0;
 		var pen = 0.0;
 		b.add("[");
-		for (g in other.placed(text)) {
+		for (g in other.placed(text, size)) {
 			if (Math.abs(g.stretch - stretch) >= 0.001) {
 				stretch = g.stretch;
 				b.add('] TJ ${PdfDocument.num(stretch * 100)} Tz [');
@@ -193,6 +197,38 @@ private class EmbeddedFont {
 			b.add(" 100 Tz");
 		}
 		return StringTools.replace(b.toString(), "[] TJ ", "");
+	}
+
+	/**
+		A text in the font's own letters, each in the whole dots it takes on the printer, or in this `part` of
+		them: closer together then, or each letter `narrow`. As List & Label writes it, a letter starts at a whole
+		thousandth of an inch and what TJ takes off is cut to a whole number.
+	**/
+	function set(text:String, size:Float, part:Float, narrow:Bool):String {
+		final em = TrueType.dots(size);
+		final tall = Math.round(size / 0.072);
+		final stretch = narrow ? part : 1.0;
+		final b = new StringBuf();
+		var run = new StringBuf();
+		var dots = 0;
+		var at = 0;
+		var back = 0;
+		var moved = false;
+		for (c in TrueType.codePoints(text)) {
+			if (back != 0) {
+				b.add('<$run>$back');
+				run = new StringBuf();
+				moved = true;
+			}
+			run.add(encode(String.fromCharCode(c)));
+			dots += font.dotsOf(c, em);
+			final next = Math.round(dots * part / 0.6);
+			back = Std.int(font.advance(font.glyph(c)) * 1000 / font.unitsPerEm - (next - at) * 1000 / tall / stretch);
+			at = next;
+		}
+		b.add('<$run>');
+		final shown = moved ? '[$b] TJ' : '$b Tj';
+		return stretch == 1 ? shown : '${PdfDocument.num(stretch * 100)} Tz $shown 100 Tz';
 	}
 
 	/** A used glyph's advance as the document says it, in thousandths of the size. **/

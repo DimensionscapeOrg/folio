@@ -38,6 +38,7 @@ class Functions {
 				final t = arg(0).text();
 				VBool((a.length > 1 && arg(1).truth() ? StringTools.trim(t) : t) == "");
 			case "contains": VBool(arg(0).text().indexOf(arg(1).text()) >= 0);
+			case "chr$": VText(String.fromCharCode(Std.int(arg(0).number())));
 			case "len": VNumber(arg(0).text().length);
 			case "left$": VText(arg(0).text().substr(0, Std.int(arg(1).number())));
 			case "right$":

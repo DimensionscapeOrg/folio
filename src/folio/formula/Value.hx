@@ -44,6 +44,15 @@ class Values {
 		}
 	}
 
+	/** Whether it is a number, or text with nothing in it but one. **/
+	public static function reads(v:Value):Bool {
+		return switch v {
+			case VNumber(_): true;
+			case VBool(_): false;
+			case VText(t): ~/^\s*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?\s*$/.match(t);
+		}
+	}
+
 	static function formatNumber(n:Float):String {
 		if (n == Math.ffloor(n) && Math.abs(n) < 1e15) {
 			return Std.string(Std.int(n));

@@ -70,6 +70,18 @@ class StandIn extends TrueType {
 		return Math.round(units * unitsPerEm / 2048);
 	}
 
+	/** As far as the missing font does, where that is known. **/
+	override public function reach(dots:Int):{above:Int, below:Int} {
+		if (measures == null) {
+			return real.reach(dots);
+		}
+		final more = (s:String) -> dots < 8 || dots - 8 >= s.length ? 0 : s.charCodeAt(dots - 8) - "d".code;
+		return {
+			above: Math.round(dots * measures.ascent / 2048) + more(measures.heights.above),
+			below: Math.round(-dots * measures.descent / 2048) + more(measures.heights.below)
+		};
+	}
+
 	/** Whether it has the missing font's widths. Without them its letters keep their own. **/
 	public function knows():Bool {
 		return measures != null;
@@ -91,9 +103,8 @@ class StandIn extends TrueType {
 		return units == null ? advance(glyph(codePoint)) / unitsPerEm : units / 2048;
 	}
 
-	/** The room it takes here. **/
-	inline function room(codePoint:Int):Float {
-		return part * full(codePoint);
+	override public function dotsOf(codePoint:Int, em:Int):Int {
+		return Math.round(full(codePoint) * em);
 	}
 
 	/** How wide a glyph is drawn, against its own width, to be in a room of `given`. **/
@@ -121,20 +132,17 @@ class StandIn extends TrueType {
 	}
 
 	override public function width(text:String, size:Float):Float {
-		var w = 0.0;
-		for (c in TrueType.codePoints(text)) {
-			w += room(c);
-		}
-		return w * size;
+		return part * super.width(text, size);
 	}
 
 	/** Where each letter of a text is drawn, in parts of the size from its start, and how wide against its own width. **/
-	public function placed(text:String):Array<PlacedGlyph> {
+	public function placed(text:String, size:Float):Array<PlacedGlyph> {
+		final em = TrueType.dots(size);
 		final out:Array<PlacedGlyph> = [];
 		var x = 0.0;
 		for (c in TrueType.codePoints(text)) {
 			final g = glyph(c);
-			final given = room(c);
+			final given = part * dotsOf(c, em) * TrueType.DOT / size;
 			final stretch = stretched(g, given);
 			out.push({codePoint: c, x: x + Math.max(-MOVED, Math.min(MOVED, (given - advance(g) / unitsPerEm * stretch) / 2)), stretch: stretch});
 			x += given;

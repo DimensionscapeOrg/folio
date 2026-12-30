@@ -10,6 +10,10 @@ import utest.Assert;
 	Drawing.lst laid out and drawn: lines, rectangles, pictures, frames and the positions
 	and sizes a layout gives as formulas. Each check names the PDF operators a page holds,
 	in PDF's coordinates, which run up from the foot of the 792 pt page.
+
+	Its texts are in 10 pt Trebuchet MS, or in letters set as wide and tall as those: 0.139 inch and 83
+	of the printer's dots, 82 above the line and 23 below. So a line is 0.175 inch or 12.6 pt high and
+	stands 0.137 inch or 9.864 pt below its top.
 **/
 class TestDrawing extends utest.Test {
 	var doc:PdfDocument;
@@ -80,28 +84,29 @@ class TestDrawing extends utest.Test {
 
 	function testAPositionMayBeAFormulaInInches() {
 		// Left 1 + UnitFromSCM(25400) is two inches; top is 7 inches on page 1 and 8 after.
-		has(0, "144 278.28 Td");
-		has(1, "144 206.28 Td");
+		has(0, "144 278.136 Td");
+		has(1, "144 206.136 Td");
 	}
 
 	function testUnderlineIsTheFontsOwn() {
-		has(0, "0.62 w 144 277.006 m");
+		has(0, "0.621 w 144 276.861 m");
 	}
 
 	function testAFramedTextObjectIsFramedRoundItsLines() {
-		has(0, "0 0 0 RG 0 w 144 276.058 144 11.942 re S");
+		has(0, "0 0 0 RG 0 w 144 275.4 144 12.6 re S");
 	}
 
 	function testATextObjectsFirstLinePrintsEvenIfItOverruns() {
-		has(0, "72 278.28 Td");
+		// Cut off at the object's foot, 7.2 pt down.
+		has(0, "q 72 280.8 144 7.2 re W n");
+		has(0, "72 278.136 Td");
 		Assert.equals(-1, doc.pages[0].operators().indexOf("72 265.729 Td"));
 	}
 
-	function testALinePrintsWhileItsBaselineIsInsideTheObject() {
-		// A 22.5 pt object: B's baseline is 22.27 pt down, inside it; C's, 34.82 pt down, is not.
-		has(0, "432 278.28 Td");
-		has(0, "432 265.729 Td");
-		Assert.equals(-1, doc.pages[0].operators().indexOf("432 253.177 Td"));
+	function testAnotherParagraphPrintsOnlyWhereItsFirstLineIsWhole() {
+		// A 22.5 pt object: two lines take 25.2.
+		has(0, "432 278.136 Td");
+		Assert.equals(2, doc.pages[0].operators().split(" Tf 432 ").length);
 	}
 
 	function testAContainerPlacedByFormulaStandsWhereEachPageSays() {
@@ -117,8 +122,8 @@ class TestDrawing extends utest.Test {
 	}
 
 	function testTextBesideATallerCellGoesWhereItsAlignmentSays() {
-		// Centred in the 36 pt row: (36 - 12.5514) / 2 below the top.
-		has(0, "72 194.736 Td");
+		// Centred in the 36 pt row: (36 - 12.6) / 2 below the top.
+		has(0, "72 194.436 Td");
 	}
 
 	function testAFrameSideMayDependOnTheRow() {

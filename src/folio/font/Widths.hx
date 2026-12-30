@@ -9,8 +9,18 @@ typedef Measures = {
 	final descent:Int;
 	final underlinePosition:Int;
 	final underlineThickness:Int;
+	final heights:Heights;
 	/** Of the characters `Widths.CHARACTERS` lists, in that order; 0 where the font has none. **/
 	final advances:String;
+}
+
+/**
+	How far a font reaches above and below its baseline at each size from 8 to 255 dots, where that is more or
+	less than its measures say: a letter for each size, "d" for no difference, "e" for one dot more.
+**/
+typedef Heights = {
+	final above:String;
+	final below:String;
 }
 
 /**
@@ -48,11 +58,57 @@ class Widths {
 		return null;
 	}
 
+	static final TREBUCHET:Heights = {
+		above: "fgffffeffeeeeedddffggfffffeeeefeeefffgffgggfffffeeeggfgghhggffhggfghggffhiihhghhggfhihhgghhihhiiihhi"
+			+ "iihhihiiiiijiihjjjjiiihihijjkjjjjjjjkjjjjijjikjklklkkkjjjjkjkkklklklmllklkkkjjkllmmmmmllklmllklmlmlm"
+			+ "onnmmlmmllkmmmnmmonnmmonnmmmmmmnooooonnonnmnonon",
+		below: "effffeeeefeefeeeeeeeefeeeffeefgeeffffffgfffggfffhgffhgfgghggghgggghhgghhggiihghihhhiihhhihihijihhjii"
+			+ "hjjihijiiijjjjjjjjijkjjjkjjikkjkkkjkjkkkkkkkklklkkklkkmllklllklmllllllllmmmlmnmllnmmlnnmlmnmnmnnnmmn"
+			+ "nnmnonmnoonnoonnoooonooonooponpponpppoppppoppppp"
+	};
+
+	static final ARIAL:Heights = {
+		above: "eeeeeeddedeeedddcdefeeeddeeddedddedddcddfeeeeddeeddddddddddccdddddcccdccddcccdccccccddccccbccddcccdc"
+			+ "ccccccdccccbbcdccccbccccccccccccbbbdccccbbccbbcccbcccbbbcccccbbbcbbccbbbccbbbcbcccbbbbbbccbbbbbbbbcb"
+			+ "bccbbbbabccbbbbabbbbbbbcbbbbaaccbbbbabbbabbbabbb",
+		below: "deeedddddddddeddedddddeddddeddeeeddeeddddeddeeedeeeddddedddeedeeeedddedddeedeeeeeedeeddeedeeeeeeefed"
+			+ "deedeeeeeeeffeeeeeeeeeeeeffeeffeeeeeeeeffeedeeeeeeeddeeddeffeeeeedddddddefeeeeedeeeedddedeeefeeeeedd"
+			+ "dddeeefeeeeeddeefeeeeddeeeeeeefeeeeedeeeeeeeeeee"
+	};
+
+	static final ARIAL_BOLD:Heights = {
+		above: "eeeeeeddedeeedeeeedeeeeeeeedeffeeeeedeeefefffeeeeedfffeefffeeffeffffeeffgffffeffffffggfffffefggfffgg"
+			+ "fffggggggfffggggggfggggfgghgggggfgghhggghgggggghhhggghhghhhghhhhgggiihhhhghhhihhhihhhhhgiiihhhhihhii"
+			+ "iiiiihhhijiiiihiiiiiiijiiiiiiijjjiiijiiiijjjjjii",
+		below: "dddedddeedddeeddeedeeeedddefeeeeedeffeeeeeeeeffeeefeeeffeffffeeefgffffeeegfeeeeeeeeefeeefeeeeeeefffe"
+			+ "eeeeeeffeeeffeeeffefffeeefffffffeeffeefffffeeedddffeeedcdddeedddeddddcddeeddddeddeeedddeddddeddeeedd"
+			+ "dedeeeedddeedeeeedeeedddeeeeeeeddeefeeeedeeeedee"
+	};
+
+	static final ARIAL_ITALIC:Heights = {
+		above: "eeeeeeddfeeeeddedddedeeedddddeeedddeddddeeeeeddddccddccceddddddddcccddccddccccccccccddccddcccddcccdc"
+			+ "cccccccbccdcccdcccccccccccccbcccbbbcbccdcccbabcccbbccbbbcbbccbbbbaaccbbbccbbbcbbbbbbbbaabbbbbbbbbbcb"
+			+ "bbbaabbaabbabbbaabbbbbbbaaabaabbaabbaaaaabbbaaaa",
+		below: "eeeeddddddeeeeeeeedddeedeeeedeeeeeeeeeeeeeddfffeeeeeeeeeeefeedeeefeeeedddeeeeeffeeeeeddffeefffeeeeed"
+			+ "ddedeeeeddddeddddedeeedddeedddeeddeeddeeeddeeeddddeddeedeeeedddeeddddceeeeddeeeddddedddeeeeeedddeedd"
+			+ "deddeeeddeeeddeeedddddeeeeeeeeeddddeddefeeeeeddd"
+	};
+
+	static final ARIAL_BOLD_ITALIC:Heights = {
+		above: "eedeeeddedeeeddddddfeedddedddeddeedddddefeeedddeeddeedeeeedddfeeeeedeeedeeeeeeeeddeffeeeedeeefeeefee"
+			+ "eeeeeffeeeeeeeffeeeffeeefefffgfffffggggffggfffggggggfffghggggfggggfgghgggggfghhgggghgggggghhhggggghh"
+			+ "hhghhhggghihhhhgghhihhhhhhhhhghiihhhhhhhhihhhiih",
+		below: "dddddddddddeeeddeddddeedddeeddeeedeeeddddedeeeedeeedddeeeeeeedeeeeeeeedeeeedeeefeeeeedeefeeeeeeeefee"
+			+ "effeeeeeeeeffeeeffeeeeeefffeefffefffeeeffeedeeeeeeeddeddddddedddddddddddddddddeddddddddddddeeddddddd"
+			+ "deddddeddddeddeeeddddddeeedddeedddeeeeeeddddedee"
+	};
+
 	static final TABLES:Array<Measures> = [
 		{
 			family: "trebuchet ms",
 			bold: false,
 			italic: false,
+			heights: TREBUCHET,
 			ascent: 1923,
 			descent: -455,
 			underlinePosition: -261,
@@ -73,6 +129,7 @@ class Widths {
 			family: "trebuchet ms",
 			bold: true,
 			italic: false,
+			heights: TREBUCHET,
 			ascent: 1923,
 			descent: -455,
 			underlinePosition: -261,
@@ -93,6 +150,7 @@ class Widths {
 			family: "trebuchet ms",
 			bold: false,
 			italic: true,
+			heights: TREBUCHET,
 			ascent: 1923,
 			descent: -455,
 			underlinePosition: -261,
@@ -113,6 +171,7 @@ class Widths {
 			family: "trebuchet ms",
 			bold: true,
 			italic: true,
+			heights: TREBUCHET,
 			ascent: 1923,
 			descent: -455,
 			underlinePosition: -261,
@@ -133,6 +192,7 @@ class Widths {
 			family: "arial",
 			bold: false,
 			italic: false,
+			heights: ARIAL,
 			ascent: 1854,
 			descent: -434,
 			underlinePosition: -217,
@@ -153,6 +213,7 @@ class Widths {
 			family: "arial",
 			bold: true,
 			italic: false,
+			heights: ARIAL_BOLD,
 			ascent: 1854,
 			descent: -434,
 			underlinePosition: -217,
@@ -173,6 +234,7 @@ class Widths {
 			family: "arial",
 			bold: false,
 			italic: true,
+			heights: ARIAL_ITALIC,
 			ascent: 1854,
 			descent: -434,
 			underlinePosition: -217,
@@ -193,6 +255,7 @@ class Widths {
 			family: "arial",
 			bold: true,
 			italic: true,
+			heights: ARIAL_BOLD_ITALIC,
 			ascent: 1854,
 			descent: -434,
 			underlinePosition: -217,

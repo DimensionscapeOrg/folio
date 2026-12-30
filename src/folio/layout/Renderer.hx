@@ -13,6 +13,7 @@ import folio.ll.Named;
 import folio.ll.Trace;
 import folio.pdf.PdfDocument;
 import folio.pdf.PdfPage;
+import folio.text.Lines;
 
 using folio.formula.Value.Values;
 
@@ -73,6 +74,8 @@ class Renderer {
 		for (p in 0...count) {
 			scope.page = p + 1;
 			final page = doc.addPage(Units.pt(project.pageWidth), Units.pt(project.pageHeight));
+			page.across = page.width < page.height ? Metrics.SHORT : Metrics.LONG;
+			page.down = page.width < page.height ? Metrics.LONG : Metrics.SHORT;
 			for (object in project.objects) {
 				switch object {
 					case OText(o):
@@ -207,7 +210,7 @@ class Renderer {
 		}
 
 		for (recorded in data.tables) {
-			final table = matchTable(container, used, recorded.id);
+			final table = matchTable(container, used, recorded.id, scope);
 			if (table == null) {
 				Trace.log("no layout table for", recorded.id, 0);
 				continue;
@@ -220,7 +223,7 @@ class Renderer {
 					endRow();
 				}
 				if (column == 0) {
-					if (table.wrapBefore && y > top + 0.5) {
+					if (y > top + 0.5 && truth(table.wrapBefore, scope)) {
 						newPage();
 					}
 					if (y > top + 0.5) {
@@ -232,9 +235,7 @@ class Renderer {
 					}
 				}
 				final left = column * (width + table.columnGap);
-				// List & Label takes a chart as 0.53 pt shorter than its height, measured
-				// from the panel it draws and from where the next table starts.
-				final height = table.height - Units.toScm(0.53);
+				final height = table.height;
 				pages[pages.length - 1].push(new Placed([], height, NO_SPACE, {table: table, rows: recorded.rows, left: left, width: width}).at(y));
 				rowHeight = Math.max(rowHeight, height);
 				column++;
@@ -281,7 +282,7 @@ class Renderer {
 				return y <= (listColumns > 0 ? listTop : top) + 0.5;
 			}
 
-			if (table.wrapBefore && y > top + 0.5) {
+			if (y > top + 0.5 && truth(table.wrapBefore, scope)) {
 				newPage();
 			}
 			if (listColumns > 0 && table.columnBreakBefore && !atTop()) {
@@ -300,21 +301,50 @@ class Renderer {
 			if (y > top + 0.5 && !(listColumn > 0 && atTop())) {
 				y += table.distanceTop;
 			}
-			// The header goes with the first row, so it is never left alone at a column's foot.
-			if (y + headerHeight + sum(firstRow) + footerHeight > bottom && !atTop()) {
-				nextColumn();
-			}
-			put(header);
-			// Where this column's rows begin: a row too tall for one goes in one by itself.
-			var rowsTop = y;
-			for (lines in rows) {
-				if (y + sum(lines) + footerHeight > bottom && y > rowsTop + 0.5) {
-					put(footer);
-					nextColumn();
-					put(header);
-					rowsTop = y;
+			// Where this column's lines begin, below nothing or the header again: a line that has
+			// a column to itself is put there however tall it is.
+			var columnTop = atTop() ? y : -1.0;
+			// Lines too tall for what is left of a column run on into the next, broken between
+			// their lines of text.
+			function flow(lines:Array<Placed>, below:Float, next:Void->Void) {
+				for (line in lines) {
+					var rest = line;
+					while (y + rest.height + below > bottom) {
+						final parts = rest.broken(bottom - below - y);
+						if (parts != null) {
+							put([parts.head]);
+							rest = parts.tail;
+						} else if (y == columnTop) {
+							break;
+						}
+						next();
+					}
+					put([rest]);
 				}
-				put(lines);
+			}
+			// A table begins where its header's first line and all of its first row have room. What
+			// is below that line of the header may be on the next page, where it is not begun again.
+			if (y + (header.length > 0 ? header[0].height : 0.0) + sum(firstRow) + footerHeight > bottom && !atTop()) {
+				nextColumn();
+				columnTop = y;
+			}
+			final whole = y + headerHeight <= bottom;
+			flow(header, 0, () -> {
+				nextColumn();
+				columnTop = y;
+			});
+			columnTop = whole && columnTop >= 0 ? y : -1.0;
+			function nextRows() {
+				put(footer);
+				nextColumn();
+				put(header);
+				columnTop = y;
+			}
+			for (lines in rows) {
+				if (y + sum(lines) + footerHeight > bottom && y != columnTop) {
+					nextRows();
+				}
+				flow(lines, footerHeight, nextRows);
 			}
 			put(footer);
 		}
@@ -323,9 +353,10 @@ class Renderer {
 
 	static final NO_SPACE:Frame = {left: 0, top: 0, right: 0, bottom: 0};
 
-	static function matchTable(container:Container, used:Array<Bool>, id:String):Null<Table> {
+	/** The next of the container's tables a report filled: of two alike, the one whose condition holds. **/
+	function matchTable(container:Container, used:Array<Bool>, id:String, scope:RenderScope):Null<Table> {
 		for (i in 0...container.tables.length) {
-			if (!used[i] && container.tables[i].id == id) {
+			if (!used[i] && container.tables[i].id == id && truth(container.tables[i].condition, scope)) {
 				used[i] = true;
 				return container.tables[i];
 			}
@@ -355,17 +386,17 @@ class Renderer {
 			var printed = false;
 			for (cell in line.cells) {
 				final visible = truth(cell.condition, scope);
-				final font = resolve([cell.font, line.font, container.font, project.defaultFont], scope);
-				final text = visible ? optimize(textOf(cell.text, scope), cell.spaceOptimization) : "";
+				final text = visible ? Lines.tidy(textOf(cell.text, scope), cell.spaceOptimization) : "";
 				final width = cell.widthFormula != "" ? number(cell.widthFormula, scope) * project.unit : cell.width;
 				final inner = width - cell.padding.left - cell.padding.right;
-				final wrapped = wrap(text, font, Units.pt(inner), cell.wrap);
+				final set = linesOf(text, resolve([cell.font, line.font, container.font, project.defaultFont], scope), Units.pt(inner), cell.fit, cell.forceWrap);
+				final font = set.font;
 				final picture = visible && cell.picture != null ? pictureOf(project, cell.picture.source, scope) : null;
 				final background = visible && cell.background != null ? pictureOf(project, cell.background.source, scope) : null;
 				printed = printed || text != "" || picture != null;
 				// A picture cell is as tall as its picture's space, whether or not there is a
 				// picture to put in it; a fixed height overrides either.
-				var content = cell.picture != null ? cell.picture.height : Units.toScm(wrapped.length * Metrics.pitch(font.size));
+				var content = cell.picture != null ? cell.picture.height : Units.toScm(set.lines.length * Metrics.pitch(font));
 				final fixed = cell.fixedHeightFormula != "" ? number(cell.fixedHeightFormula, scope) * project.unit : cell.fixedHeight;
 				if (fixed > 0) {
 					content = fixed;
@@ -374,8 +405,9 @@ class Renderer {
 				cells.push({
 					cell: cell,
 					width: width,
+					align: cell.alignFormula == "" ? cell.align : Std.int(number(cell.alignFormula, scope)),
 					font: font,
-					lines: wrapped,
+					lines: set.lines,
 					fill: visible && truth(cell.fill, scope) ? color(cell.fillColor, scope) : -1,
 					frame: drawnSides(cell.frame, scope),
 					picture: picture,
@@ -384,7 +416,13 @@ class Renderer {
 			}
 			// A line with nothing in any cell is not printed.
 			if (printed) {
-				out.push(new Placed(cells, line.reserved.top + height + line.reserved.bottom, line.reserved));
+				final reserved:Frame = line.indent == "" ? line.reserved : {
+					left: number(line.indent, scope) * project.unit,
+					top: line.reserved.top,
+					right: line.reserved.right,
+					bottom: line.reserved.bottom
+				};
+				out.push(new Placed(cells, reserved.top + height + reserved.bottom, reserved));
 			}
 		}
 		return out;
@@ -413,12 +451,21 @@ class Renderer {
 				placePicture(page, c.picture, left, Units.pt(top + cell.padding.top), right - left, inside, cell.picture.isotropic, cell.picture.alignment);
 			}
 			// Text a taller cell beside it leaves room around goes to its top, middle or foot.
-			final spare = inside - c.lines.length * Metrics.pitch(c.font.size);
+			final spare = inside - c.lines.length * Metrics.pitch(c.font);
 			final shift = spare <= 0 ? 0.0 : (cell.valign == 1 ? spare / 2 : (cell.valign == 2 ? spare : 0.0));
-			var baseline = Units.pt(top + cell.padding.top) + shift + Metrics.cellAscent(c.font.size);
+			var baseline = Units.pt(top + cell.padding.top) + shift + Metrics.ascent(c.font);
 			for (text in c.lines) {
-				drawString(page, c.font, alignX(cell.align, left, right, c.font, text), baseline, text);
-				baseline += Metrics.pitch(c.font.size);
+				final how = setIn(c.font, text, right - left, cell.fit);
+				if (how.part < 1 && c.font.font.width(text, c.font.size) * how.part > right - left + 0.01) {
+					// What is still too long starts at the cell's left, whatever its alignment, and ends at its edge.
+					final edge = Units.pt(x + c.width);
+					page.clip(Units.pt(x), Units.pt(top), Units.pt(c.width), Units.pt(height));
+					drawString(page, c.font, left, baseline, begun(c.font, text, how.part, edge - left), how);
+					page.unclip();
+				} else {
+					drawString(page, c.font, alignX(c.align, left, right, c.font, text, how), baseline, text, how);
+				}
+				baseline += Metrics.pitch(c.font);
 			}
 			x += c.width;
 		}
@@ -426,8 +473,7 @@ class Renderer {
 
 	/**
 		A text object's paragraphs, line by line from its top. Its frame is drawn round the
-		lines it printed, down to the last one's descent, as List & Label drew the one framed
-		text object in the reports measured; with nothing printed, round the whole object.
+		lines it printed; with nothing printed, round the whole object.
 	**/
 	function drawText(page:PdfPage, project:Project, o:TextObject, scope:RenderScope) {
 		final r = rectOf(project, o.common, scope);
@@ -448,7 +494,13 @@ class Renderer {
 			}
 		}
 		for (l in set.lines) {
-			drawString(page, l.font, l.x, l.baseline, l.text);
+			if (l.clipped) {
+				page.clip(Units.pt(r.left), Units.pt(r.top), Units.pt(r.width), Units.pt(r.height));
+			}
+			drawString(page, l.font, l.x, l.baseline, l.text, l.how);
+			if (l.clipped) {
+				page.unclip();
+			}
 		}
 		final bottom = Units.pt(r.top + r.height);
 		drawFrame(page, drawnSides(o.frame, scope), Units.pt(r.left), Units.pt(r.top), Units.pt(r.left + r.width),
@@ -479,9 +531,9 @@ class Renderer {
 			if (!truth(p.condition, scope)) {
 				continue;
 			}
-			// An empty paragraph takes no line, with or without space optimization.
-			final text = optimize(textOf(p.text, scope), p.spaceOptimization);
-			if (text == "") {
+			final whole = textOf(p.text, scope);
+			final text = Lines.tidy(whole, p.spaceOptimization);
+			if (Lines.nothing(whole, p.spaceOptimization)) {
 				continue;
 			}
 			var font = resolve([p.font, project.defaultFont], scope);
@@ -492,18 +544,36 @@ class Renderer {
 					font = {font: width == 1 ? other : other.narrowed(width), size: font.size * size, color: font.color, underline: font.underline};
 				}
 			}
-			for (line in wrap(text, font, right - left, p.wrap)) {
-				final pitch = Metrics.pitch(font.size);
-				final ascent = Metrics.textAscent(font.size) - (p.align == 0 ? 0 : Metrics.ALIGNED_RAISE);
-				// A line whose baseline would fall below the object's foot is not printed,
-				// unless it is the first: a label's 18 pt name in a 20 pt box still is.
-				if (!all && printed >= 0 && y + Metrics.textAscent(font.size) > bottom) {
+			final runs = [];
+			final set = linesOf(text, font, right - left, p.fit, p.forceWrap, runs);
+			font = set.font;
+			final pitch = Metrics.pitch(font);
+			final ascent = Metrics.ascent(font);
+			for (i => line in set.lines) {
+				if (i > 0) {
+					y += p.lineSpacing;
+				}
+				// A paragraph that is not the first prints only if its first line is in the object whole.
+				// What of any other line is below the object's foot is cut off, and for a font that
+				// is not the layout's a line that would lose more than its tails has found no room.
+				final over = y + pitch > bottom + 0.01;
+				if (!all && over && (i == 0 && printed >= 0 || y >= bottom || other != null && y + ascent > bottom + 0.01)) {
 					return {lines: lines, printed: printed, cut: true, standIn: standIn};
 				}
-				lines.push({font: font, text: line, x: alignX(p.align, left, right, font, line), baseline: y + ascent});
-				printed = y + Metrics.textAscent(font.size) + Math.abs(font.font.descent) / font.font.unitsPerEm * font.size;
+				final own = setIn(font, line, right - left, p.fit);
+				final how = p.justified && runs[i] && own.part == 1 ? filling(font, line, right - left) : own;
+				lines.push({
+					font: font,
+					text: p.fit == Cut ? begun(font, line, how.part, right - left) : line,
+					x: how.gap != null ? left : alignX(p.align, left, right, font, line, how),
+					baseline: y + ascent,
+					how: how,
+					clipped: over && other == null
+				});
+				printed = y + pitch;
 				y += pitch;
 			}
+			y += p.paragraphSpacing;
 		}
 		return {lines: lines, printed: printed, cut: false, standIn: standIn};
 	}
@@ -672,13 +742,32 @@ class Renderer {
 		return Files.localPath(absolute || project.folder == "" ? name : project.folder + "/" + name);
 	}
 
+	/** The letters of a line that begin before a place, set as close together as `part` says. **/
+	static function begun(font:ResolvedFont, text:String, part:Float, end:Float):String {
+		var n = text.length;
+		while (n > 1 && font.font.width(text.substr(0, n - 1), font.size) * part >= end) {
+			n--;
+		}
+		return text.substr(0, n);
+	}
+
 	/** Text on a baseline, underlined when its font is, by the font's own measure. **/
-	static function drawString(page:PdfPage, font:ResolvedFont, x:Float, baseline:Float, text:String) {
-		page.text(font.font, font.size, font.color, x, baseline, text);
+	static function drawString(page:PdfPage, font:ResolvedFont, x:Float, baseline:Float, text:String, how:Setting) {
+		if (how.gap == null) {
+			page.text(font.font, font.size, font.color, x, baseline, text, how.part, how.narrow);
+		} else {
+			final words = text.split(" ");
+			var at = x;
+			for (i => word in words) {
+				final set = i < words.length - 1 ? word + " " : word;
+				page.text(font.font, font.size, font.color, at, baseline, set);
+				at += font.font.width(set, font.size) + how.gap;
+			}
+		}
 		if (font.underline && text != "") {
 			final em = font.size / font.font.unitsPerEm;
 			final y = baseline - font.font.underlinePosition * em;
-			page.line(x, y, x + font.font.width(text, font.size), y, font.font.underlineThickness * em, font.color);
+			page.line(x, y, x + font.font.width(text, font.size) * how.part, y, font.font.underlineThickness * em, font.color);
 		}
 	}
 
@@ -707,42 +796,52 @@ class Renderer {
 		}
 	}
 
-	/** Space optimization: the spaces a value was padded with are not printed. **/
-	static function optimize(text:String, on:Bool):String {
-		return on ? StringTools.trim(text) : text;
-	}
-
-	static function alignX(align:Int, left:Float, right:Float, font:ResolvedFont, text:String):Float {
+	static function alignX(align:Int, left:Float, right:Float, font:ResolvedFont, text:String, how:Setting):Float {
+		// Blanks a line ends with do not count.
+		final wide = font.font.width(~/ +$/.replace(text, ""), font.size) * how.part;
 		return switch align {
-			case 1: (left + right - font.font.width(text, font.size)) / 2;
-			case 2: right - font.font.width(text, font.size);
+			case 1: (left + right - wide) / 2;
+			case 2: right - wide;
 			default: left;
 		}
 	}
 
-	/** Text broken into lines: at its own line breaks, and at spaces to fit a width. **/
-	static function wrap(text:String, font:ResolvedFont, width:Float, wrapWords:Bool):Array<String> {
-		final out = [];
-		for (para in text.split("\n")) {
-			if (!wrapWords || font.font.width(para, font.size) <= width) {
-				out.push(para);
-				continue;
-			}
-			final words = para.split(" ");
-			var line = "";
-			for (w in words) {
-				final candidate = line == "" ? w : line + " " + w;
-				if (line != "" && font.font.width(candidate, font.size) > width) {
-					out.push(line);
-					line = w;
-				} else {
-					line = candidate;
+	/** A text's lines in a room of a width in points, and the font they are set in. **/
+	static function linesOf(text:String, font:ResolvedFont, room:Float, fit:Fit, force:Bool, ?runs:Array<Bool>):{font:ResolvedFont, lines:Array<String>} {
+		return switch fit {
+			case Cut | Narrow: {font: font, lines: text.split("\n")};
+			case Small:
+				var widest = 0.0;
+				for (word in ~/\s+/g.split(text)) {
+					widest = Math.max(widest, font.font.width(word, font.size));
 				}
-			}
-			out.push(line);
+				// The largest half point it all fits at.
+				final small = widest <= room ? font : resized(font, Math.max(0.5, Math.ffloor(2 * font.size * room / widest) / 2));
+				{font: small, lines: Lines.broken(text, room + 0.001, s -> small.font.width(s, small.size), force, runs)};
+			default: {font: font, lines: Lines.broken(text, room, s -> font.font.width(s, font.size), force, runs)};
 		}
-		return out;
 	}
+
+	static function resized(font:ResolvedFont, size:Float):ResolvedFont {
+		return {font: font.font, size: Metrics.size(size), color: font.color, underline: font.underline};
+	}
+
+	/** How a line is set that is longer than its room: its letters closer together, or each narrower. **/
+	static function setIn(font:ResolvedFont, text:String, room:Float, fit:Fit):Setting {
+		final natural = font.font.width(text, font.size);
+		return natural <= room || natural <= 0 ? AS_IT_IS : (fit == Narrow ? {part: room / natural, narrow: true} : {
+			part: Lines.closeness(natural, room),
+			narrow: false
+		});
+	}
+
+	/** A line stretched at its blanks to fill the room. **/
+	static function filling(font:ResolvedFont, text:String, room:Float):Setting {
+		final blanks = text.split(" ").length - 1;
+		return blanks == 0 ? AS_IT_IS : {part: 1.0, narrow: false, gap: (room - font.font.width(text, font.size)) / blanks};
+	}
+
+	static final AS_IT_IS:Setting = {part: 1.0, narrow: false};
 
 	// VALUES ----------------------------------------------------------------------
 
@@ -807,7 +906,7 @@ class Renderer {
 		final points = size == null ? 0.0 : number(size, scope);
 		return {
 			font: fonts.find(faceName == "" ? "Arial" : faceName, bold != null && truth(bold, scope), italic != null && truth(italic, scope)),
-			size: points > 0 ? points : 10,
+			size: Metrics.size(points > 0 ? points : 10),
 			color: colour == null ? 0 : color(colour, scope),
 			underline: underline != null && truth(underline, scope)
 		};
@@ -815,30 +914,37 @@ class Renderer {
 }
 
 /**
-	List & Label's line spacing, measured from its PDF output for Trebuchet MS, the face
-	every shipped layout uses: 11.361 pt between 9 pt lines and 14.956 pt between 12.02 pt
-	lines, with the first baseline 0.954 of the size below a table cell's padding and 0.972
-	below a text object's top.
+	List & Label's line spacing, measured from its PDF output for Trebuchet MS and Arial at every size from 6 to
+	72 pt. It works in thousandths of an inch: a size is rounded to one, the font is asked how far it reaches at
+	that size on a printer of 600 dots per inch, and what it says is rounded to a thousandth of an inch again.
 **/
 class Metrics {
-	public static inline function pitch(size:Float):Float {
-		return 1.19040 * size + 0.6474;
+	/** A thousandth of an inch. **/
+	public static inline final MIL = 0.072;
+
+	/** Its pages come out this much smaller along their short and their long side, whichever way they lie. **/
+	public static inline final SHORT = 0.0720282 / MIL;
+	public static inline final LONG = 0.071902 / MIL;
+
+	/** The size a font is drawn at when a layout asks for this one. **/
+	public static function size(points:Float):Float {
+		return Math.round(points / MIL) * MIL;
 	}
 
-	public static inline function cellAscent(size:Float):Float {
-		return 0.954 * size;
+	static function reach(font:ResolvedFont):{above:Int, below:Int} {
+		return font.font.reach(TrueType.dots(font.size));
 	}
 
-	public static inline function textAscent(size:Float):Float {
-		return 0.972 * size;
+	/** From one line's baseline to the next one's. **/
+	public static function pitch(font:ResolvedFont):Float {
+		final r = reach(font);
+		return Math.round((r.above + r.below) / 0.6) * MIL;
 	}
 
-	/**
-		How much higher List & Label sets a centred or right-aligned paragraph of a text
-		object than a left-aligned one: 0.81 to 0.91 pt, measured on five objects in four
-		layouts at 9 and 12 pt. Table cells do not do this.
-	**/
-	public static inline final ALIGNED_RAISE = 0.86;
+	/** From the top of a line to its baseline. **/
+	public static function ascent(font:ResolvedFont):Float {
+		return Math.round(reach(font).above / 0.6) * MIL;
+	}
 }
 
 typedef ResolvedFont = {
@@ -862,12 +968,25 @@ typedef SetLine = {
 	final text:String;
 	final x:Float;
 	final baseline:Float;
+	final how:Setting;
+	/** Whether it reaches below its object's foot, and only what is above that shows. **/
+	final clipped:Bool;
+}
+
+/** The part of its width a line is set in, by its letters standing closer together or by each being narrower. **/
+typedef Setting = {
+	final part:Float;
+	final narrow:Bool;
+	/** What each blank of a justified line takes over its own width, or nothing. **/
+	@:optional final gap:Null<Float>;
 }
 
 typedef MeasuredCell = {
 	final cell:Cell;
 	/** In SCM, for this row. **/
 	final width:Float;
+	/** For this row. **/
+	final align:Int;
 	final font:ResolvedFont;
 	final lines:Array<String>;
 	final fill:Int;
@@ -906,6 +1025,50 @@ class Placed {
 		this.height = height;
 		this.reserved = reserved;
 		this.chart = chart;
+	}
+
+	/**
+		The line in two, broken between its cells' lines of text so that the first part fits
+		`room`; nothing when it cannot be, or no line of text of a cell fits.
+	**/
+	public function broken(room:Float):Null<{head:Placed, tail:Placed}> {
+		final head = [];
+		final tail = [];
+		var above = 0.0;
+		var below = 0.0;
+		var whole = true;
+		for (c in cells) {
+			if (c.picture != null || c.cell.fixedHeight > 0 || c.cell.fixedHeightFormula != "") {
+				return null;
+			}
+			final around = c.cell.padding.top + c.cell.padding.bottom;
+			final pitch = Units.toScm(Metrics.pitch(c.font));
+			final fits = Std.int(Math.max(0, Math.min(c.lines.length, (room - reserved.top - reserved.bottom - around) / pitch + 0.001)));
+			if (fits == 0 && c.lines.length > 0) {
+				return null;
+			}
+			whole = whole && fits == c.lines.length;
+			head.push(holding(c, c.lines.slice(0, fits)));
+			tail.push(holding(c, c.lines.slice(fits)));
+			above = Math.max(above, around + fits * pitch);
+			below = Math.max(below, around + (c.lines.length - fits) * pitch);
+		}
+		final kept = reserved.top + reserved.bottom;
+		return whole ? null : {head: new Placed(head, kept + above, reserved), tail: new Placed(tail, kept + below, reserved)};
+	}
+
+	static function holding(c:MeasuredCell, lines:Array<String>):MeasuredCell {
+		return {
+			cell: c.cell,
+			width: c.width,
+			align: c.align,
+			font: c.font,
+			lines: lines,
+			fill: c.fill,
+			frame: c.frame,
+			picture: c.picture,
+			background: c.background
+		};
 	}
 
 	public function at(y:Float, x = 0.0):Placed {

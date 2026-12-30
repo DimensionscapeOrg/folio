@@ -21,6 +21,10 @@ class PdfPage {
 
 	final doc:PdfDocument;
 
+	/** How much of its size the drawing takes across and down the page, measured from the top left corner. **/
+	public var across = 1.0;
+	public var down = 1.0;
+
 	@:allow(folio.pdf.PdfDocument)
 	function new(doc:PdfDocument, width:Float, height:Float) {
 		this.doc = doc;
@@ -33,13 +37,22 @@ class PdfPage {
 		return content.toString();
 	}
 
-	/** Text on a baseline starting at x. **/
-	public function text(font:TrueType, size:Float, color:Int, x:Float, baseline:Float, s:String) {
+	/** The same as it goes into the document, at the size the page is drawn. **/
+	@:allow(folio.pdf.PdfDocument)
+	function drawing():String {
+		return across == 1 && down == 1 ? operators() : '$across 0 0 $down 0 ${n(height * (1 - down))} cm\n${operators()}';
+	}
+
+	/**
+		Text on a baseline starting at x, in this `part` of its width: its letters closer together,
+		or each of them `narrow`.
+	**/
+	public function text(font:TrueType, size:Float, color:Int, x:Float, baseline:Float, s:String, part = 1.0, narrow = false) {
 		if (s.length == 0) {
 			return;
 		}
 		final f = doc.fontFor(font);
-		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf ${n(x)} ${n(height - baseline)} Td ${f.show(font, s)} ET\n');
+		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf ${n(x)} ${n(height - baseline)} Td ${f.show(font, s, size, part, narrow)} ET\n');
 	}
 
 	/** Text turned a quarter left, read from the bottom up; `x` is the baseline. **/
@@ -48,7 +61,7 @@ class PdfPage {
 			return;
 		}
 		final f = doc.fontFor(font);
-		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf 0 1 -1 0 ${n(x)} ${n(height - start)} Tm ${f.show(font, s)} ET\n');
+		content.add('BT ${rgb(color)} rg /${f.name} ${n(size)} Tf 0 1 -1 0 ${n(x)} ${n(height - start)} Tm ${f.show(font, s, size)} ET\n');
 	}
 
 	public function fillRect(x:Float, y:Float, w:Float, h:Float, color:Int) {

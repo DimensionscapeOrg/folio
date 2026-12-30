@@ -1,5 +1,7 @@
 package folio.layout;
 
+import folio.text.Lines.Fit;
+
 /**
 	A List & Label layout as folio draws it. Lengths are in the layout's own unit, SCM
 	(a thousandth of a millimetre), as the file writes them; `Units.pt` turns them into
@@ -144,9 +146,16 @@ typedef Paragraph = {
 	final font:FontSpec;
 	/** 0 left, 1 centre, 2 right, 3 justified. **/
 	final align:Int;
-	final wrap:Bool;
-	/** Drop the paragraph when its text is empty. **/
+	final fit:Fit;
+	/** Break a word too long for a line, rather than let it run over. **/
+	final forceWrap:Bool;
+	/** Print no blanks around a line of the text, and one where there are several together. **/
 	final spaceOptimization:Bool;
+	/** Lines the text runs on from are stretched at their blanks to the room's whole width. **/
+	final justified:Bool;
+	/** Points added between two of its lines, and after the last. **/
+	final lineSpacing:Float;
+	final paragraphSpacing:Float;
 }
 
 typedef Container = {
@@ -165,8 +174,8 @@ typedef Table = {
 	final kind:String;
 	final condition:String;
 	final distanceTop:Float;
-	/** The table starts on a new page, unless it is already at the top of one. **/
-	final wrapBefore:Bool;
+	/** A formula; when it is true the table starts on a new page, unless it is already at the top of one. **/
+	final wrapBefore:String;
 	final header:Array<TableLine>;
 	final body:Array<TableLine>;
 	final footer:Array<TableLine>;
@@ -233,6 +242,8 @@ typedef TableLine = {
 	final cells:Array<Cell>;
 	/** Space kept clear around the line: its cells start `reserved.left` in. **/
 	final reserved:Frame;
+	/** That space on the left as a formula in the layout's unit, or empty. **/
+	final indent:String;
 }
 
 typedef Frame = {
@@ -249,9 +260,12 @@ typedef Cell = {
 	/** A width that depends on the row, as a formula in the layout's unit, or empty. **/
 	final widthFormula:String;
 	final align:Int;
+	/** The formula the alignment is worked out by, or nothing. **/
+	final alignFormula:String;
 	/** 0 top, 1 middle, 2 foot: where text goes in a cell a taller one beside it makes taller. **/
 	final valign:Int;
-	final wrap:Bool;
+	final fit:Fit;
+	final forceWrap:Bool;
 	final font:FontSpec;
 	final padding:Frame;
 	/** A formula; the cell is filled when it is true. **/

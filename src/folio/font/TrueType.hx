@@ -132,11 +132,25 @@ class TrueType {
 
 	/** The width of a text at a size, in the size's unit. **/
 	public function width(text:String, size:Float):Float {
-		var units = 0;
+		final em = dots(size);
+		var n = 0;
 		for (c in codePoints(text)) {
-			units += advance(glyph(c));
+			n += dotsOf(c, em);
 		}
-		return units * size / unitsPerEm;
+		return n * DOT;
+	}
+
+	/** A dot of the printer a text is laid out for, in points: 600 of them make an inch. **/
+	public static inline final DOT = 72 / 600;
+
+	/** How many dots high a font of `size` points is, the size being in whole thousandths of an inch first. **/
+	public static inline function dots(size:Float):Int {
+		return Math.round(Math.round(size / 0.072) * 0.6);
+	}
+
+	/** How many whole dots a character takes in a font `em` dots high. **/
+	public function dotsOf(codePoint:Int, em:Int):Int {
+		return Math.round(advance(glyph(codePoint)) * em / unitsPerEm);
 	}
 
 	public static function codePoints(text:String):Array<Int> {
@@ -172,6 +186,34 @@ class TrueType {
 		final style = u16(at + 44);
 		bold = style & 1 != 0;
 		italic = style & 2 != 0;
+	}
+
+	/**
+		How far the font reaches above and below its baseline when a letter is `dots` high, in whole dots. A
+		font may say so itself for each size, in its `VDMX` table; else its measures do.
+	**/
+	public function reach(dots:Int):{above:Int, below:Int} {
+		final table = tables.get("VDMX");
+		if (table != null) {
+			final ratios = u16(table.offset + 4);
+			for (i in 0...ratios) {
+				final r = table.offset + 6 + i * 4;
+				final wide = bytes.get(r + 1);
+				// The first that is for dots as wide as they are high, or for any.
+				if (wide != 0 && (bytes.get(r + 2) > wide || bytes.get(r + 3) < wide)) {
+					continue;
+				}
+				final group = table.offset + u16(table.offset + 6 + ratios * 4 + i * 2);
+				for (k in 0...u16(group)) {
+					final row = group + 4 + k * 6;
+					if (u16(row) == dots) {
+						return {above: s16(row + 2), below: -s16(row + 4)};
+					}
+				}
+				break;
+			}
+		}
+		return {above: Math.round(dots * winAscent / unitsPerEm), below: Math.round(dots * winDescent / unitsPerEm)};
 	}
 
 	function readHhea() {

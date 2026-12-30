@@ -28,7 +28,7 @@ class ChartRenderer {
 		final font = r.resolve([container.font, project.defaultFont], scope);
 
 		final x = Units.pt(container.common.rect.left + placed.chart.left);
-		final y = Units.pt(placed.y) + PANEL_TOP;
+		final y = Units.pt(placed.y);
 		final w = Units.pt(placed.chart.width);
 		final h = Units.pt(placed.height);
 
@@ -45,7 +45,7 @@ class ChartRenderer {
 		// The title, centred, with the plot two of its lines and a margin below the top.
 		final titleFont = r.resolve([c.titleFont, container.font, project.defaultFont], scope);
 		final title = r.textOf(c.title, scope);
-		final titlePitch = Metrics.pitch(titleFont.size);
+		final titlePitch = Metrics.pitch(titleFont);
 		page.text(titleFont.font, titleFont.size, titleFont.color, x + (w - titleFont.font.width(title, titleFont.size)) / 2, y + TITLE_BASELINE * titlePitch, title);
 		final plotTop = y + PLOT_TOP + 2 * titlePitch;
 
@@ -103,7 +103,7 @@ class ChartRenderer {
 			}
 			plotBottom = foot - EDGE - longest - CATEGORY_GAP;
 			if (r.textOf(c.categoryTitle, scope) != "") {
-				plotBottom -= Metrics.pitch(font.size) + CATEGORY_TITLE_EXTRA;
+				plotBottom -= Metrics.pitch(font) + CATEGORY_TITLE_EXTRA;
 			}
 		} else {
 			plotBottom = foot - CATEGORY_ROW;
@@ -219,8 +219,9 @@ class ChartRenderer {
 	/**
 		The scale List & Label puts up the side of a bar chart, from the step at or below the
 		lowest value to the step at or above the highest: the largest step of 1, 2, 2.5 or 5
-		times a power of ten that makes at least 6 of them. That rule gives the scale of each
-		of the 16 production charts measured.
+		times a power of ten that the range is more than five of; a power of ten itself is also
+		taken where it makes six steps, which a range on both sides of zero can do with less. That
+		rule gives the scale of 20 production charts and of 36 made to find it.
 	**/
 	public static function scale(lo:Float, hi:Float):{lo:Float, hi:Float, step:Float, count:Int} {
 		final range = hi - lo;
@@ -228,14 +229,14 @@ class ChartRenderer {
 			// Nothing to scale: one mark, at the foot.
 			return {lo: lo, hi: lo + 1, step: 1, count: 0};
 		}
-		// A power of ten at or above the range makes fewer than 6 steps at any multiple.
+		// A power of ten at or above the range is never in it five times.
 		var power = Math.pow(10, Math.ceil(Math.log(range) / Math.log(10) + 1e-9));
 		while (true) {
 			for (m in [5, 2.5, 2, 1]) {
 				final step = m * power;
 				final first = Math.floor(lo / step + 1e-9);
 				final last = Math.ceil(hi / step - 1e-9);
-				if (last - first >= 6) {
+				if (range / step > 5 + 1e-9 || m == 1 && last - first >= 6) {
 					return {lo: first * step, hi: last * step, step: step, count: Std.int(last - first)};
 				}
 			}
@@ -289,8 +290,6 @@ class ChartRenderer {
 	static inline final PALER = 0.5;
 
 	// Measured from List & Label's PDFs, in points.
-	/** The panel starts this far below where the chart is placed. **/
-	static inline final PANEL_TOP = -0.18;
 	/** The title's baseline below the panel's top, in title lines. **/
 	static inline final TITLE_BASELINE = 1.28;
 	/** The plot's top below the panel's top, besides two title lines. **/

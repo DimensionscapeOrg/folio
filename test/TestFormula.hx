@@ -56,6 +56,15 @@ class TestFormula extends utest.Test {
 		Assert.equals("ab", Values.text(value('"a" + "b"')));
 	}
 
+	/** A report's fields come as text. **/
+	function testAFieldsNumberIsAddedToOneOfTheFormulasOwn() {
+		final fields = ["Page" => "3", "Next" => "4", "Name" => "3 rooms"];
+		Assert.equals("4", Values.text(value("Page + 1", fields)));
+		Assert.equals("4", Values.text(value("1 + Page", fields)));
+		Assert.equals("3 rooms1", Values.text(value("Name + 1", fields)));
+		Assert.equals("34", Values.text(value("Page + Next", fields)));
+	}
+
 	function testOnlyTheBranchTakenIsEvaluated() {
 		Assert.isTrue(truth("Cond(True, True, Unknown(1))"));
 	}
